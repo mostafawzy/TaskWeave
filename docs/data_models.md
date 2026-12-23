@@ -6,7 +6,7 @@ All domain contracts use Pydantic v2 with `extra="forbid"` to prevent silent sch
 - **Task (`app/schemas/task.py`)**: Unit of work with status enum (`TaskStatus`) and priority (`TaskPriority`).
 - **AgentSpec (`app/schemas/agent.py`)**: Declarative runtime agent specification (model config with optional `ModelRequirements`, tool allowlist, extended `ExecutionLimits`, retry policy, and backward-compatible Phase 3 traceability fields: `task_id`, `project_id`, `required_capabilities`, `acceptance_criteria`, `requirement_ids`, `requires_human_approval`).
 - **DAG (`app/schemas/dag.py`)**: Versioned directed acyclic graph with Kahn's-algorithm cycle detection and integrity validation.
-- **ModelProfile (`app/schemas/model.py`)**: Provider-independent model metadata; unknown fields stay `None` or `UNKNOWN`.
+- **ModelProfile (`app/schemas/model.py`)**: Provider-independent model metadata; extended in Phase 4 with `ModelCategory`, `AvailabilityStatus`, `CapabilityStatus`, `capabilities`, `input_modalities`/`output_modalities`, `max_output_tokens`, `internal_id`, `metadata_source`, and optional pricing/rate-limit fields. Unknown fields remain `None` or `UNKNOWN`.
 - **ExecutionState (`app/schemas/execution.py`)**: Execution snapshot with task statuses, agent refs, and artifact references.
 
 ## Phase 2 Planning Schemas (`app/schemas/planning.py`)

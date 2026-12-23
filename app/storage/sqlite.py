@@ -144,6 +144,38 @@ class SQLiteStorage:
             payload_json TEXT NOT NULL,
             completed_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS model_profiles (
+            provider TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY (provider, model_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS routing_decisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent_id TEXT,
+            task_id TEXT,
+            payload_json TEXT NOT NULL,
+            selected_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS model_outcomes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            recorded_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS benchmark_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            dataset_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            run_at TEXT NOT NULL
+        );
         """
         with self.session() as conn:
             conn.executescript(schema_sql)
@@ -395,4 +427,96 @@ class SQLiteStorage:
                 """,
                 (agent_id,),
             ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    # --- Model Profiles, Routing Decisions, Outcomes, Benchmarks ---
+    def save_model_profile(self, profile: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO model_profiles (provider, model_id, payload_json)
+                VALUES (?, ?, ?)
+                """,
+                (profile.provider.lower(), profile.model_id, profile.model_dump_json()),
+            )
+
+    def get_model_profile(self, provider: str, model_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM model_profiles WHERE provider = ? AND model_id = ?",
+                (provider.lower(), model_id),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def save_routing_decision(
+        self,
+        result: Any,
+        *,
+        agent_id: str | None = None,
+        task_id: str | None = None,
+    ) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO routing_decisions (agent_id, task_id, payload_json, selected_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (agent_id, task_id, result.model_dump_json(), result.selected_at.isoformat()),
+            )
+
+    def list_routing_decisions(self, agent_id: str | None = None) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            if agent_id is None:
+                rows = conn.execute(
+                    "SELECT payload_json FROM routing_decisions ORDER BY id ASC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload_json FROM routing_decisions WHERE agent_id = ? ORDER BY id ASC",
+                    (agent_id,),
+                ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_model_outcome(self, outcome: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO model_outcomes (provider, model_id, payload_json, recorded_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    outcome.provider.lower(),
+                    outcome.model_id,
+                    outcome.model_dump_json(),
+                    outcome.recorded_at.isoformat(),
+                ),
+            )
+
+    def save_benchmark_run(self, run: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO benchmark_runs (dataset_id, provider, model_id, payload_json, run_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    run.dataset_id,
+                    run.provider.lower(),
+                    run.model_id,
+                    run.model_dump_json(),
+                    run.run_at.isoformat(),
+                ),
+            )
+
+    def list_benchmark_runs(self, dataset_id: str | None = None) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            if dataset_id is None:
+                rows = conn.execute(
+                    "SELECT payload_json FROM benchmark_runs ORDER BY id ASC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload_json FROM benchmark_runs WHERE dataset_id = ? ORDER BY id ASC",
+                    (dataset_id,),
+                ).fetchall()
         return [json.loads(row["payload_json"]) for row in rows]

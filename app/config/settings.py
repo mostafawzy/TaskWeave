@@ -138,6 +138,24 @@ class NvidiaSettings(BaseSettings):
         return missing
 
 
+class RoutingSettings(BaseSettings):
+    """Configurable defaults for model routing, fallback, and benchmarking."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    routing_default_policy: str = Field(default="balanced")
+    routing_enable_fallback: bool = Field(default=True)
+    routing_max_fallback_attempts: int = Field(default=2, ge=0, le=5)
+    routing_min_observations: int = Field(default=5, ge=1)
+    routing_availability_cache_seconds: int = Field(default=300, ge=0)
+    routing_allow_manual_override: bool = Field(default=True)
+
+
 class Settings(BaseSettings):
     """Aggregate settings container for the application."""
 
@@ -151,6 +169,7 @@ class Settings(BaseSettings):
     app: AppSettings = Field(default_factory=AppSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     nvidia: NvidiaSettings = Field(default_factory=NvidiaSettings)
+    routing: RoutingSettings = Field(default_factory=RoutingSettings)
 
     def safe_summary(self) -> dict[str, object]:
         """Return a log-safe dictionary summary with secrets redacted."""

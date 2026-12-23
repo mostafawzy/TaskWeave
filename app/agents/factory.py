@@ -71,6 +71,7 @@ class AgentFactory:
         *,
         default_provider: str | None = None,
         default_model: str | None = None,
+        model_router: Any | None = None,
         persistence: Any | None = None,
     ) -> None:
         self._providers = provider_registry
@@ -78,6 +79,7 @@ class AgentFactory:
         self._agents = agent_registry or AgentRegistry()
         self._default_provider = default_provider
         self._default_model = default_model
+        self._router = model_router
         self._persistence = persistence
 
     @property
@@ -92,19 +94,44 @@ class AgentFactory:
         approved_artifacts: set[str] | None = None,
         constraints: list[str] | None = None,
         require_model_profile: bool = True,
+        routing_policy: Any | None = None,
     ) -> AgentRuntime:
         """Instantiate and register a runtime agent without executing its task."""
         if self._agents.get(spec.id) is not None:
             raise ValidationError(f"Agent '{spec.id}' already exists; duplicate ID rejected.")
 
         provider_id = spec.model_config_spec.provider or self._default_provider
+        model_id = spec.model_config_spec.model_id or self._default_model
+
+        # Optional Phase 4 ModelRouter integration (never duplicates routing logic).
+        if self._router is not None:
+            has_explicit_override = bool(
+                spec.model_config_spec.provider and spec.model_config_spec.model_id
+            )
+            selection = self._router.select(
+                requirements=spec.model_config_spec.requirements,
+                policy=routing_policy,
+                override_provider=spec.model_config_spec.provider if has_explicit_override else None,
+                override_model_id=spec.model_config_spec.model_id if has_explicit_override else None,
+                task_id=spec.task_id,
+                agent_id=spec.id,
+            )
+            if self._persistence is not None and hasattr(self._persistence, "save_routing_decision"):
+                self._persistence.save_routing_decision(selection, agent_id=spec.id, task_id=spec.task_id)
+            if not selection.selected or not selection.provider or not selection.model_id:
+                raise ValidationError(
+                    f"ModelRouter could not assign a model for agent '{spec.id}': "
+                    f"{selection.selection_reason}"
+                )
+            provider_id = selection.provider
+            model_id = selection.model_id
+
         if not provider_id:
             raise ValidationError(
                 f"No LLM provider specified for agent '{spec.id}' and no default configured."
             )
         provider = self._providers.get(provider_id)
 
-        model_id = spec.model_config_spec.model_id or self._default_model
         if require_model_profile:
             if not model_id:
                 raise ValidationError(

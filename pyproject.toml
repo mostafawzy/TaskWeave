@@ -31,3 +31,6 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+markers = [
+    "integration: live external API tests (run only when RUN_NVIDIA_INTEGRATION_TESTS=1)",
+]

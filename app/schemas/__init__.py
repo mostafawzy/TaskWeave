@@ -9,7 +9,14 @@ from app.schemas.agent import (
 )
 from app.schemas.dag import DAG, DAGEdge, DAGValidationResult
 from app.schemas.execution import ArtifactReference, ExecutionState, ExecutionStatus
-from app.schemas.model import AccessClassification, CapabilityLevel, ModelProfile
+from app.schemas.model import (
+    AccessClassification,
+    AvailabilityStatus,
+    CapabilityLevel,
+    CapabilityStatus,
+    ModelCategory,
+    ModelProfile,
+)
 from app.schemas.planning import (
     PlanningQualityIssue,
     PlanningQualityResult,
@@ -27,13 +34,16 @@ __all__ = [
     "AgentModelConfig",
     "AgentSpec",
     "ArtifactReference",
+    "AvailabilityStatus",
     "CapabilityLevel",
+    "CapabilityStatus",
     "DAG",
     "DAGEdge",
     "DAGValidationResult",
     "ExecutionLimits",
     "ExecutionState",
     "ExecutionStatus",
+    "ModelCategory",
     "ModelProfile",
     "ModelRequirements",
     "PlanningQualityIssue",

@@ -37,4 +37,7 @@ python scripts/smoke_test_nvidia.py
 - [Components](docs/components.md)
 - [Data Models](docs/data_models.md)
 - [LLM Provider Strategy](docs/llm_provider_strategy.md)
+- [Planning Engine](docs/planning_engine.md)
+- [Agent Factory & Runtime](docs/agent_factory.md)
+- [Model Intelligence & Routing](docs/model_intelligence.md)
 - [Implementation Roadmap](docs/implementation_roadmap.md)

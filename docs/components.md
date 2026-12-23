@@ -1,25 +1,22 @@
 # Components
 
-## Phase 1 — Foundation (Closed)
-- `app/config/settings.py`, `app/core/exceptions.py`, `app/core/logging.py`
-- `app/schemas/`: `task.py`, `agent.py`, `dag.py`, `model.py`, `execution.py`
-- `app/llm/`: `base.py`, `exceptions.py`, `registry.py`, `providers/nvidia.py`
-- `app/storage/`: `interfaces.py`, `sqlite.py`
+## Phase 1–3 (Closed)
+- Foundation (`app/config/`, `app/core/`, `app/schemas/`, `app/llm/`, `app/storage/`).
+- Planning Engine (`app/planning/`).
+- Dynamic Agent Factory & Runtime (`app/agents/`).
 
-## Phase 2 — Planning Engine (Closed)
-- `app/schemas/planning.py`
-- `app/planning/`: `prompts.py`, `repository_analyzer.py`, `requirement_analyzer.py`, `planner_llm.py`, `task_decomposer.py`, `dag_generator.py`, `quality_validator.py`, `engine.py`
-
-## Phase 3 — Dynamic Agent Factory & Agent Runtime
-- `app/agents/lifecycle.py`: `AgentLifecycleState`, `LifecycleEvent`, `LifecycleManager`.
-- `app/agents/permissions.py`: `AgentCapability`, `PermissionDecision`, `PermissionsManager` (default-deny).
-- `app/agents/context.py`: `ContextEntry`, `AgentContext`, `ContextManager` (isolated, redacted, size-bounded).
-- `app/agents/results.py`: `AgentResultStatus`, `AgentResult`.
-- `app/agents/spec_builder.py`: `AgentSpecBuilder` (dynamic specialization, instruction templates).
-- `app/agents/runtime.py`: `AgentRuntime` (single reusable runtime driven by `AgentSpec`).
-- `app/agents/registry.py`: `AgentRegistry`.
-- `app/agents/factory.py`: `AgentFactory` (create, retrieve, list, update limits, terminate, recreate, model compatibility check).
-- `app/storage/interfaces.py` & `app/storage/sqlite.py`: Extended with `agent_states`, `agent_lifecycle_events`, and `agent_results`.
+## Phase 4 — Model Intelligence & Dynamic Routing
+- `app/models/registry.py`: Re-exports `ModelRegistry` (single source of truth).
+- `app/models/catalog.py`: 33 unverified NVIDIA candidate models categorized across general/coding, reasoning/multimodal, embedding/retrieval, and safety/translation/specialized.
+- `app/models/policies.py`: `RoutingPolicy`, `ScoreWeights`, `TaskComplexity`, `BUILTIN_POLICIES`, `classify_task_complexity`.
+- `app/models/capability_matcher.py`: Hard eligibility filtering & soft preference scoring (unknown never treated as supported).
+- `app/models/scoring.py`: Deterministic normalized scoring (missing history never treated as perfect).
+- `app/models/performance.py`: `ModelOutcome`, `ModelPerformanceStats`, `ModelPerformanceTracker`.
+- `app/models/router.py`: `ModelRouter`, `ModelSelectionResult` with structured JSON logging.
+- `app/models/fallback.py`: `FailureCategory`, `FallbackDecision`, `FallbackManager`.
+- `app/benchmarks/`: `dataset.py`, `evaluator.py`, `metrics.py`, `runner.py`, `reports.py`.
+- `app/agents/factory.py`: Optional `model_router` dependency injection preserving manual overrides.
+- `app/storage/sqlite.py`: Additive tables `model_profiles`, `routing_decisions`, `model_outcomes`, `benchmark_runs`.
 
 ## Deferred
-- Model Router, DAG execution/orchestration, execution tools, replanning, FastAPI, React UI, NTI benchmark.
+- DAG scheduling/execution, LangGraph orchestration, execution tools, replanning, FastAPI, React UI, NTI benchmark.
