@@ -1,33 +1,25 @@
 # Components
 
-## Implemented in Phase 1 (Closed)
+## Phase 1 — Foundation (Closed)
+- `app/config/settings.py`, `app/core/exceptions.py`, `app/core/logging.py`
+- `app/schemas/`: `task.py`, `agent.py`, `dag.py`, `model.py`, `execution.py`
+- `app/llm/`: `base.py`, `exceptions.py`, `registry.py`, `providers/nvidia.py`
+- `app/storage/`: `interfaces.py`, `sqlite.py`
 
-- `app/config/settings.py`: `AppSettings`, `LLMSettings`, `NvidiaSettings`, `Settings`, `get_settings`.
-- `app/core/exceptions.py`: Exception hierarchy for configuration, validation, persistence, and LLM provider errors.
-- `app/core/logging.py`: Structured JSON logger with secret redaction (including `event` and `message`).
-- `app/schemas/`: `task.py`, `agent.py`, `dag.py`, `model.py`, `execution.py`.
-- `app/llm/`: `base.py`, `exceptions.py`, `registry.py`, `providers/nvidia.py` (thin `httpx` adapter with error classification and transient retries).
-- `app/storage/`: `interfaces.py`, `sqlite.py`.
-- `scripts/init_db.py`, `scripts/smoke_test_nvidia.py`.
+## Phase 2 — Planning Engine (Closed)
+- `app/schemas/planning.py`
+- `app/planning/`: `prompts.py`, `repository_analyzer.py`, `requirement_analyzer.py`, `planner_llm.py`, `task_decomposer.py`, `dag_generator.py`, `quality_validator.py`, `engine.py`
 
-## Implemented in Phase 2 (Planning Engine)
+## Phase 3 — Dynamic Agent Factory & Agent Runtime
+- `app/agents/lifecycle.py`: `AgentLifecycleState`, `LifecycleEvent`, `LifecycleManager`.
+- `app/agents/permissions.py`: `AgentCapability`, `PermissionDecision`, `PermissionsManager` (default-deny).
+- `app/agents/context.py`: `ContextEntry`, `AgentContext`, `ContextManager` (isolated, redacted, size-bounded).
+- `app/agents/results.py`: `AgentResultStatus`, `AgentResult`.
+- `app/agents/spec_builder.py`: `AgentSpecBuilder` (dynamic specialization, instruction templates).
+- `app/agents/runtime.py`: `AgentRuntime` (single reusable runtime driven by `AgentSpec`).
+- `app/agents/registry.py`: `AgentRegistry`.
+- `app/agents/factory.py`: `AgentFactory` (create, retrieve, list, update limits, terminate, recreate, model compatibility check).
+- `app/storage/interfaces.py` & `app/storage/sqlite.py`: Extended with `agent_states`, `agent_lifecycle_events`, and `agent_results`.
 
-- `app/schemas/planning.py`: `ProjectRequest`, `RepositoryContext`, `RequirementItem`, `RequirementAnalysis`, `TaskContract`, `PlanningQualityIssue`, `PlanningQualityResult`, `PlanningResult`.
-- `app/planning/prompts.py`: System and user prompt templates.
-- `app/planning/repository_analyzer.py`: Read-only `RepositoryContextAnalyzer`.
-- `app/planning/requirement_analyzer.py`: `RequirementAnalyzer`.
-- `app/planning/planner_llm.py`: `PlanningLLM`, `PlannedTaskDraft`, `PlannerOutput`.
-- `app/planning/task_decomposer.py`: `TaskDecomposer`.
-- `app/planning/dag_generator.py`: `DAGGenerator` (reusing `DAG` and `DAG.validate_structure()`).
-- `app/planning/quality_validator.py`: `PlanningQualityValidator`.
-- `app/planning/engine.py`: `PlanningEngine` public facade.
-
-## Deferred to Future Phases
-
-- Dynamic Agent Factory and runtime agent execution.
-- Model Router.
-- Autonomous DAG scheduler / LangGraph orchestration.
-- Execution tools (filesystem, shell, git, sandbox).
-- Replanning and validation loops.
-- FastAPI endpoints and React UI/dashboard.
-- NTI website benchmark project.
+## Deferred
+- Model Router, DAG execution/orchestration, execution tools, replanning, FastAPI, React UI, NTI benchmark.

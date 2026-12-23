@@ -1,6 +1,12 @@
 """Core Pydantic schemas for the Dynamic Coding Agent."""
 
-from app.schemas.agent import AgentModelConfig, AgentSpec, ExecutionLimits, RetryPolicy
+from app.schemas.agent import (
+    AgentModelConfig,
+    AgentSpec,
+    ExecutionLimits,
+    ModelRequirements,
+    RetryPolicy,
+)
 from app.schemas.dag import DAG, DAGEdge, DAGValidationResult
 from app.schemas.execution import ArtifactReference, ExecutionState, ExecutionStatus
 from app.schemas.model import AccessClassification, CapabilityLevel, ModelProfile
@@ -29,6 +35,7 @@ __all__ = [
     "ExecutionState",
     "ExecutionStatus",
     "ModelProfile",
+    "ModelRequirements",
     "PlanningQualityIssue",
     "PlanningQualityResult",
     "PlanningResult",

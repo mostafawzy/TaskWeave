@@ -124,6 +124,26 @@ class SQLiteStorage:
             payload_json TEXT NOT NULL,
             PRIMARY KEY (project_id, artifact_id)
         );
+
+        CREATE TABLE IF NOT EXISTS agent_states (
+            agent_id TEXT PRIMARY KEY,
+            state TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_lifecycle_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            timestamp TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            completed_at TEXT NOT NULL
+        );
         """
         with self.session() as conn:
             conn.executescript(schema_sql)
@@ -313,3 +333,66 @@ class SQLiteStorage:
                 (project_id,),
             ).fetchall()
         return [ArtifactReference.model_validate_json(row["payload_json"]) for row in rows]
+
+    # --- Agent Runtime State, Events, Results ---
+    def save_agent_state(self, agent_id: str, state: str) -> None:
+        from datetime import datetime, timezone
+
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO agent_states (agent_id, state, updated_at)
+                VALUES (?, ?, ?)
+                """,
+                (agent_id, state, datetime.now(timezone.utc).isoformat()),
+            )
+
+    def get_agent_state(self, agent_id: str) -> str | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT state FROM agent_states WHERE agent_id = ?",
+                (agent_id,),
+            ).fetchone()
+        return str(row["state"]) if row is not None else None
+
+    def save_lifecycle_event(self, event: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO agent_lifecycle_events (agent_id, payload_json, timestamp)
+                VALUES (?, ?, ?)
+                """,
+                (event.agent_id, event.model_dump_json(), event.timestamp.isoformat()),
+            )
+
+    def list_lifecycle_events(self, agent_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json FROM agent_lifecycle_events
+                WHERE agent_id = ? ORDER BY id ASC
+                """,
+                (agent_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_agent_result(self, result: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO agent_results (agent_id, payload_json, completed_at)
+                VALUES (?, ?, ?)
+                """,
+                (result.agent_id, result.model_dump_json(), result.completed_at.isoformat()),
+            )
+
+    def list_agent_results(self, agent_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json FROM agent_results
+                WHERE agent_id = ? ORDER BY id ASC
+                """,
+                (agent_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
