@@ -156,6 +156,22 @@ class RoutingSettings(BaseSettings):
     routing_allow_manual_override: bool = Field(default=True)
 
 
+class OrchestrationSettings(BaseSettings):
+    """Configurable defaults for Phase 5 DAG orchestration."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    orchestration_max_concurrent_tasks: int = Field(default=4, ge=1, le=64)
+    orchestration_failure_policy: str = Field(default="continue_independent")
+    orchestration_max_task_retries: int = Field(default=1, ge=0, le=5)
+    orchestration_retry_backoff_seconds: float = Field(default=0.0, ge=0.0, le=60.0)
+
+
 class Settings(BaseSettings):
     """Aggregate settings container for the application."""
 
@@ -170,6 +186,7 @@ class Settings(BaseSettings):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     nvidia: NvidiaSettings = Field(default_factory=NvidiaSettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
+    orchestration: OrchestrationSettings = Field(default_factory=OrchestrationSettings)
 
     def safe_summary(self) -> dict[str, object]:
         """Return a log-safe dictionary summary with secrets redacted."""

@@ -40,4 +40,5 @@ python scripts/smoke_test_nvidia.py
 - [Planning Engine](docs/planning_engine.md)
 - [Agent Factory & Runtime](docs/agent_factory.md)
 - [Model Intelligence & Routing](docs/model_intelligence.md)
+- [Orchestration Engine](docs/orchestration_engine.md)
 - [Implementation Roadmap](docs/implementation_roadmap.md)

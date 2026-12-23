@@ -16,3 +16,8 @@ All domain contracts use Pydantic v2 with `extra="forbid"` to prevent silent sch
 - **TaskContract**: Agent-ready task contract compatible with `AgentSpec` and a future Dynamic Agent Factory.
 - **PlanningQualityResult** & **PlanningQualityIssue**: Deterministic semantic validation findings, coverage ratio, and parallelizable task groups.
 - **PlanningResult**: Complete serializable output containing the validated `DAG`, contracts, requirements, repo context, telemetry, and validation results.
+
+## Phase 5 Orchestration Schemas (`app/orchestration/`)
+- **TaskExecutionStatus & TaskExecutionRecord (`state_machine.py`)**: Dedicated task execution lifecycle (`PENDING`, `READY`, `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`, `SKIPPED`, `CANCELLED`, `RETRYING`) kept distinct from `AgentLifecycleState` and `TaskStatus`.
+- **OrchestrationPolicy (`policies.py`)**: `max_concurrent_tasks`, `failure_policy`, `retry_policy`, `cancellation_policy`, `allow_fallback_switch`.
+- **ExecutionEvent / ExecutionCheckpoint / ExecutionSnapshot / CancellationResult / ExecutionResult (`schemas.py`)**: Correlation-tagged events, SHA-256 checksummed checkpoints, and final execution summaries.
