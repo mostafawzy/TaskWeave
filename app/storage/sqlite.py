@@ -1,0 +1,315 @@
+"""SQLite implementation of the Phase 1 storage interfaces."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from app.core.exceptions import PersistenceError
+from app.schemas.agent import AgentSpec
+from app.schemas.dag import DAG
+from app.schemas.execution import ArtifactReference, ExecutionState
+from app.schemas.task import Task
+from app.storage.interfaces import ProjectRecord
+
+
+def _sqlite_path_from_url(database_url: str) -> str:
+    """Convert a sqlite:/// URL into a filesystem path (or ':memory:')."""
+    if database_url == ":memory:" or database_url == "sqlite:///:memory:":
+        return ":memory:"
+    if database_url.startswith("sqlite:///"):
+        return database_url[len("sqlite:///") :]
+    if database_url.startswith("sqlite://"):
+        return database_url[len("sqlite://") :]
+    raise PersistenceError(
+        f"Unsupported database URL scheme for SQLiteStorage: '{database_url}'. "
+        "Expected 'sqlite:///path/to/db.sqlite' or ':memory:'."
+    )
+
+
+class SQLiteStorage:
+    """Lightweight SQLite persistence layer for Phase 1 foundation."""
+
+    def __init__(self, database_url: str = "sqlite:///./workspace/agent.db") -> None:
+        self._database_url = database_url
+        self._db_path = _sqlite_path_from_url(database_url)
+        self._shared_conn: sqlite3.Connection | None = None
+        if self._db_path == ":memory:":
+            self._shared_conn = sqlite3.connect(":memory:")
+            self._shared_conn.row_factory = sqlite3.Row
+        else:
+            parent = Path(self._db_path).parent
+            parent.mkdir(parents=True, exist_ok=True)
+
+    @contextmanager
+    def session(self) -> Iterator[sqlite3.Connection]:
+        """Explicit transaction/session context manager."""
+        conn = self._shared_conn
+        owns_conn = conn is None
+        if owns_conn:
+            try:
+                conn = sqlite3.connect(self._db_path)
+                conn.row_factory = sqlite3.Row
+            except sqlite3.Error as exc:
+                raise PersistenceError(f"Failed to open SQLite database: {exc}") from exc
+
+        assert conn is not None
+        try:
+            yield conn
+            conn.commit()
+        except PersistenceError:
+            conn.rollback()
+            raise
+        except sqlite3.Error as exc:
+            conn.rollback()
+            raise PersistenceError(f"SQLite operation failed: {exc}") from exc
+        finally:
+            if owns_conn:
+                conn.close()
+
+    def close(self) -> None:
+        """Close persistent in-memory connection if open."""
+        if self._shared_conn is not None:
+            self._shared_conn.close()
+            self._shared_conn = None
+
+    def initialize(self) -> None:
+        """Create required tables if they do not exist."""
+        schema_sql = """
+        CREATE TABLE IF NOT EXISTS projects (
+            project_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT NOT NULL,
+            metadata_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS tasks (
+            project_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY (project_id, task_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS dags (
+            graph_id TEXT NOT NULL,
+            graph_version INTEGER NOT NULL,
+            project_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (graph_id, graph_version)
+        );
+
+        CREATE TABLE IF NOT EXISTS agent_specs (
+            project_id TEXT NOT NULL,
+            agent_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY (project_id, agent_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS execution_states (
+            execution_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS artifacts (
+            project_id TEXT NOT NULL,
+            artifact_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            PRIMARY KEY (project_id, artifact_id)
+        );
+        """
+        with self.session() as conn:
+            conn.executescript(schema_sql)
+
+    # --- Projects ---
+    def save_project(self, project: ProjectRecord) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO projects
+                (project_id, name, description, metadata_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    project.project_id,
+                    project.name,
+                    project.description,
+                    json.dumps(project.metadata),
+                    project.created_at.isoformat(),
+                ),
+            )
+
+    def get_project(self, project_id: str) -> ProjectRecord | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT * FROM projects WHERE project_id = ?", (project_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return ProjectRecord(
+            project_id=row["project_id"],
+            name=row["name"],
+            description=row["description"],
+            metadata=json.loads(row["metadata_json"]),
+            created_at=row["created_at"],
+        )
+
+    def list_projects(self) -> list[ProjectRecord]:
+        with self.session() as conn:
+            rows = conn.execute("SELECT * FROM projects ORDER BY created_at ASC").fetchall()
+        return [
+            ProjectRecord(
+                project_id=row["project_id"],
+                name=row["name"],
+                description=row["description"],
+                metadata=json.loads(row["metadata_json"]),
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    # --- Tasks ---
+    def save_task(self, project_id: str, task: Task) -> None:
+        with self.session() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO tasks (project_id, task_id, payload_json) VALUES (?, ?, ?)",
+                (project_id, task.id, task.model_dump_json()),
+            )
+
+    def get_task(self, project_id: str, task_id: str) -> Task | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM tasks WHERE project_id = ? AND task_id = ?",
+                (project_id, task_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return Task.model_validate_json(row["payload_json"])
+
+    def list_tasks(self, project_id: str) -> list[Task]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM tasks WHERE project_id = ? ORDER BY task_id ASC",
+                (project_id,),
+            ).fetchall()
+        return [Task.model_validate_json(row["payload_json"]) for row in rows]
+
+    # --- DAGs ---
+    def save_dag(self, dag: DAG) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO dags
+                (graph_id, graph_version, project_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    dag.graph_id,
+                    dag.graph_version,
+                    dag.project_id,
+                    dag.model_dump_json(),
+                    dag.created_at.isoformat(),
+                ),
+            )
+
+    def get_dag(self, graph_id: str, version: int | None = None) -> DAG | None:
+        with self.session() as conn:
+            if version is None:
+                row = conn.execute(
+                    """
+                    SELECT payload_json FROM dags
+                    WHERE graph_id = ?
+                    ORDER BY graph_version DESC LIMIT 1
+                    """,
+                    (graph_id,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT payload_json FROM dags WHERE graph_id = ? AND graph_version = ?",
+                    (graph_id, version),
+                ).fetchone()
+        if row is None:
+            return None
+        return DAG.model_validate_json(row["payload_json"])
+
+    def list_versions(self, graph_id: str) -> list[int]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT graph_version FROM dags WHERE graph_id = ? ORDER BY graph_version ASC",
+                (graph_id,),
+            ).fetchall()
+        return [int(row["graph_version"]) for row in rows]
+
+    # --- AgentSpecs ---
+    def save_agent_spec(self, project_id: str, spec: AgentSpec) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO agent_specs (project_id, agent_id, payload_json)
+                VALUES (?, ?, ?)
+                """,
+                (project_id, spec.id, spec.model_dump_json()),
+            )
+
+    def get_agent_spec(self, project_id: str, agent_id: str) -> AgentSpec | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM agent_specs WHERE project_id = ? AND agent_id = ?",
+                (project_id, agent_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return AgentSpec.model_validate_json(row["payload_json"])
+
+    # --- ExecutionState ---
+    def save_execution_state(self, state: ExecutionState) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO execution_states
+                (execution_id, project_id, payload_json, updated_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    state.execution_id,
+                    state.project_id,
+                    state.model_dump_json(),
+                    state.updated_at.isoformat(),
+                ),
+            )
+
+    def get_execution_state(self, execution_id: str) -> ExecutionState | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM execution_states WHERE execution_id = ?",
+                (execution_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return ExecutionState.model_validate_json(row["payload_json"])
+
+    # --- Artifacts ---
+    def save_artifact(self, project_id: str, artifact: ArtifactReference) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO artifacts (project_id, artifact_id, payload_json)
+                VALUES (?, ?, ?)
+                """,
+                (project_id, artifact.artifact_id, artifact.model_dump_json()),
+            )
+
+    def list_artifacts(self, project_id: str) -> list[ArtifactReference]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM artifacts WHERE project_id = ? ORDER BY artifact_id ASC",
+                (project_id,),
+            ).fetchall()
+        return [ArtifactReference.model_validate_json(row["payload_json"]) for row in rows]
