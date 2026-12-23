@@ -27,3 +27,9 @@ All domain contracts use Pydantic v2 with `extra="forbid"` to prevent silent sch
 - **ExecutionRequest**: Structured request targeting `filesystem`, `python`, `shell`, or `git`.
 - **ExecutionOperationResult**: Distinct from Phase 5 `ExecutionResult`; captures `status`, `exit_code`, `stdout`, `stderr`, `output`, `artifacts`, `duration_ms`, `truncated`, and error details.
 - **ExecutionAuditEvent**: Correlation-tagged audit log entry persisted without secrets.
+
+## Phase 7 Validation, Recovery & Replanning Schemas (`app/validation/schemas.py`)
+- **ValidationRequest / ValidationCheck / ValidationResult**: Separate `ValidationStatus` lifecycle (`PENDING`, `RUNNING`, `PASSED`, `FAILED`, `WARNING`, `BLOCKED`, `SKIPPED`).
+- **ArtifactProvenanceRecord**: Append-only versioned record with SHA-256 `content_hash` and `source_artifacts` lineage.
+- **FailureRecord & RecoveryAttempt**: Structured failure classification separating evidence from hypothesis, paired with bounded recovery attempts.
+- **DAGRevision & ReplanResult**: Immutable versioned DAG history with parent lineage and checksums.

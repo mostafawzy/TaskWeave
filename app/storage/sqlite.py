@@ -235,6 +235,54 @@ class SQLiteStorage:
             payload_json TEXT NOT NULL,
             timestamp TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS validation_results (
+            validation_id TEXT PRIMARY KEY,
+            execution_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            status TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            completed_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_val_exec ON validation_results(execution_id);
+
+        CREATE TABLE IF NOT EXISTS failure_records (
+            failure_id TEXT PRIMARY KEY,
+            execution_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            category TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_fail_exec ON failure_records(execution_id);
+
+        CREATE TABLE IF NOT EXISTS recovery_attempts (
+            attempt_id TEXT PRIMARY KEY,
+            execution_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rec_exec ON recovery_attempts(execution_id);
+
+        CREATE TABLE IF NOT EXISTS dag_revisions (
+            revision_id TEXT PRIMARY KEY,
+            execution_id TEXT NOT NULL,
+            revision_number INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_dagrev_exec ON dag_revisions(execution_id);
+
+        CREATE TABLE IF NOT EXISTS artifact_provenance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            artifact_id TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            execution_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_prov_art ON artifact_provenance(artifact_id);
         """
         with self.session() as conn:
             conn.executescript(schema_sql)
@@ -769,5 +817,133 @@ class SQLiteStorage:
                 WHERE execution_id = ? ORDER BY id ASC
                 """,
                 (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    # --- Phase 7 Validation, Recovery, Revisions & Provenance ---
+    def save_validation_result(self, result: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO validation_results
+                (validation_id, execution_id, task_id, status, payload_json, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    result.validation_id,
+                    result.execution_id,
+                    result.task_id,
+                    result.status.value,
+                    result.model_dump_json(),
+                    result.completed_at.isoformat(),
+                ),
+            )
+
+    def list_validation_results(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM validation_results WHERE execution_id = ? ORDER BY completed_at ASC",
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_failure_record(self, record: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO failure_records
+                (failure_id, execution_id, task_id, category, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.failure_id,
+                    record.execution_id,
+                    record.task_id,
+                    record.category.value,
+                    record.model_dump_json(),
+                    record.created_at.isoformat(),
+                ),
+            )
+
+    def list_failure_records(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM failure_records WHERE execution_id = ? ORDER BY created_at ASC",
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_recovery_attempt(self, attempt: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO recovery_attempts
+                (attempt_id, execution_id, task_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    attempt.attempt_id,
+                    attempt.execution_id,
+                    attempt.task_id,
+                    attempt.model_dump_json(),
+                    attempt.created_at.isoformat(),
+                ),
+            )
+
+    def list_recovery_attempts(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM recovery_attempts WHERE execution_id = ? ORDER BY created_at ASC",
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_dag_revision(self, revision: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO dag_revisions
+                (revision_id, execution_id, revision_number, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    revision.revision_id,
+                    revision.execution_id,
+                    revision.revision_number,
+                    revision.model_dump_json(),
+                    revision.created_at.isoformat(),
+                ),
+            )
+
+    def list_dag_revisions(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM dag_revisions WHERE execution_id = ? ORDER BY revision_number ASC",
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_artifact_provenance(self, record: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO artifact_provenance
+                (artifact_id, version, execution_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    record.artifact_id,
+                    record.version,
+                    record.execution_id,
+                    record.model_dump_json(),
+                    record.created_at.isoformat(),
+                ),
+            )
+
+    def list_artifact_provenance(self, artifact_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM artifact_provenance WHERE artifact_id = ? ORDER BY version ASC",
+                (artifact_id,),
             ).fetchall()
         return [json.loads(row["payload_json"]) for row in rows]
