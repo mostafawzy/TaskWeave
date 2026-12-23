@@ -77,6 +77,7 @@ class OrchestrationEngine:
         policy: OrchestrationPolicy | None = None,
         prompt_builder: TaskPromptBuilder | None = None,
         workspace_manager: Any | None = None,
+        cleanup_completed_workspaces: bool = True,
     ) -> None:
         self._factory = agent_factory
         self._spec_builder = spec_builder or AgentSpecBuilder()
@@ -84,6 +85,7 @@ class OrchestrationEngine:
         self._policy = policy or OrchestrationPolicy()
         self._prompt_builder = prompt_builder or _default_prompt_builder
         self._workspace_manager = workspace_manager
+        self._cleanup_completed_workspaces = cleanup_completed_workspaces
         self._checkpoints = CheckpointManager(persistence) if persistence is not None else None
         self._executions: dict[str, _ActiveExecution] = {}
 
@@ -242,7 +244,11 @@ class OrchestrationEngine:
         except Exception as exc:
             return task_id, None, exc
         finally:
-            if ws_id is not None and self._workspace_manager is not None:
+            if (
+                ws_id is not None
+                and self._workspace_manager is not None
+                and self._cleanup_completed_workspaces
+            ):
                 self._workspace_manager.cleanup_workspace(ws_id)
 
     def _build_execution_result(

@@ -113,7 +113,14 @@ class WorkspaceManager:
                 return rec
         return None
 
-    def require(self, workspace_id: str, *, project_id: str | None = None) -> WorkspaceRecord:
+    def require(
+        self,
+        workspace_id: str,
+        *,
+        project_id: str | None = None,
+        execution_id: str | None = None,
+        task_id: str | None = None,
+    ) -> WorkspaceRecord:
         rec = self.get(workspace_id)
         if rec is None:
             raise ValidationError(f"Unknown workspace ID '{workspace_id}'.")
@@ -123,6 +130,16 @@ class WorkspaceManager:
             raise ValidationError(
                 f"Workspace ownership mismatch: workspace '{workspace_id}' belongs to "
                 f"project '{rec.project_id}', not '{project_id}'."
+            )
+        if execution_id is not None and rec.execution_id is not None and rec.execution_id != execution_id:
+            raise ValidationError(
+                f"Workspace ownership mismatch: workspace '{workspace_id}' belongs to "
+                f"execution '{rec.execution_id}', not '{execution_id}'."
+            )
+        if task_id is not None and rec.task_id is not None and rec.task_id != task_id:
+            raise ValidationError(
+                f"Workspace ownership mismatch: workspace '{workspace_id}' belongs to "
+                f"task '{rec.task_id}', not '{task_id}'."
             )
         return rec
 

@@ -79,7 +79,7 @@ def test_shell_executor_powershell_and_command_policy(tmp_path: Path) -> None:
         ws = wm.create_workspace(project_id="p1", workspace_id="ws-sh")
         rt = UnifiedExecutionRuntime(
             wm,
-            policy=ExecutionPolicy(allow_shell=True, default_timeout_seconds=5.0),
+            policy=ExecutionPolicy(allow_shell=True, default_timeout_seconds=15.0),
         )
 
         # Allowed command

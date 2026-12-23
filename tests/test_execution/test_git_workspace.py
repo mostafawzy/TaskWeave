@@ -149,3 +149,26 @@ def test_workspace_isolation_worktree_recovery_and_cleanup(tmp_path: Path) -> No
         assert not Path(wt.path).exists()
     finally:
         storage.close()
+
+
+def test_workspace_task_and_execution_ownership_enforced(tmp_path: Path) -> None:
+    import pytest
+    from app.core.exceptions import ValidationError
+
+    wm = WorkspaceManager(tmp_path / "sandboxes")
+    wm.create_workspace(
+        project_id="p1",
+        workspace_id="ws-task-a",
+        execution_id="exec-1",
+        task_id="task-a",
+    )
+    # Matching ownership succeeds
+    assert wm.require("ws-task-a", project_id="p1", execution_id="exec-1", task_id="task-a")
+
+    # Cross-task substitution blocked
+    with pytest.raises(ValidationError, match="task 'task-a'"):
+        wm.require("ws-task-a", project_id="p1", execution_id="exec-1", task_id="task-b")
+
+    # Cross-execution substitution blocked
+    with pytest.raises(ValidationError, match="execution 'exec-1'"):
+        wm.require("ws-task-a", project_id="p1", execution_id="exec-2", task_id="task-a")

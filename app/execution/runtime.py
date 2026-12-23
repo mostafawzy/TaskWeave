@@ -140,9 +140,14 @@ class UnifiedExecutionRuntime:
                     )
                     return res
 
-        # 2. Workspace existence & project ownership verification
+        # 2. Workspace existence & project/execution/task ownership verification
         try:
-            self._workspaces.require(request.workspace_id, project_id=request.project_id)
+            self._workspaces.require(
+                request.workspace_id,
+                project_id=request.project_id,
+                execution_id=request.execution_id,
+                task_id=request.task_id,
+            )
         except ValidationError as exc:
             res = ExecutionOperationResult(
                 request_id=request.request_id,
