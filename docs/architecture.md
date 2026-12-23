@@ -1,24 +1,22 @@
-# System Architecture (Phase 1 Foundation)
-
-Phase 1 establishes the core infrastructure contracts without autonomous execution.
+# System Architecture (Phase 1 & Phase 2)
 
 ```mermaid
 flowchart TD
     Config["Config (Pydantic Settings)"] --> LLM["LLM Abstraction Layer"]
     Config --> Storage["SQLite Storage Layer"]
     Config --> Core["Core (Exceptions & JSON Logging)"]
-    Schemas["Core Pydantic Schemas\n(Task, AgentSpec, DAG, ModelProfile, ExecutionState)"] --> LLM
+    Schemas["Core Pydantic Schemas\n(Task, AgentSpec, DAG, ModelProfile, ExecutionState, Planning)"] --> LLM
     Schemas --> Storage
+    Schemas --> Planning["Planning Engine (Phase 2)"]
     LLM --> Registry["ProviderRegistry & ModelRegistry"]
     LLM --> Nvidia["NvidiaNIMProvider Adapter"]
-    Storage --> Interfaces["Repository Protocols\n(Project, Task, DAG, AgentSpec, ExecutionState, Artifact)"]
+    LLM --> Planning
+    Storage --> Interfaces["Repository Protocols"]
     Interfaces --> SQLite["SQLiteStorage"]
 ```
 
-## Component Boundaries
+## Boundaries
 
-- **Configuration (`app/config`)**: Loads and validates environment variables and `.env`. Separates app settings from provider-specific settings.
-- **Core (`app/core`)**: Defines the application exception hierarchy and structured JSON logging with secret redaction.
-- **Schemas (`app/schemas`)**: Validated, provider-independent Pydantic data contracts for tasks, agents, DAGs, model profiles, and execution state.
-- **LLM (`app/llm`)**: Provider-independent `LLMProvider` protocol, normalized request/response types, registries, and the initial NVIDIA NIM adapter.
-- **Storage (`app/storage`)**: Database-independent repository protocols and a minimal SQLite implementation.
+- **Phase 1 Foundation**: Configuration, exceptions, structured logging with secret redaction, core schemas, provider-independent LLM interface + NVIDIA adapter, and SQLite repository interfaces.
+- **Phase 2 Planning Engine**: Read-only repository inspection, requirement analysis, structured LLM planning, task contracts, DAG generation, and deterministic quality validation. See [planning_engine.md](planning_engine.md).
+- **Not yet implemented**: Dynamic Agent Factory, Model Router, DAG execution/orchestration, tool execution runtime, replanning, API, UI, and the NTI benchmark project.

@@ -2,28 +2,18 @@
 
 ## Hybrid Multi-Provider Design
 
-The rest of the application depends only on `LLMProvider`, `LLMRequest`, and `LLMResponse` (`app/llm/base.py`). Provider-specific details stay inside adapters and `LLMResponse.provider_metadata`.
+Both Phase 1 infrastructure and the Phase 2 `PlanningLLM` depend exclusively on the provider-independent `LLMProvider` protocol (`app/llm/base.py`). Adding a second provider requires no changes to the Planning Engine or core schemas.
 
-## Why a Thin `httpx` Adapter for NVIDIA NIM?
+## NVIDIA NIM Integration
 
-Instead of introducing LiteLLM as a hard dependency in Phase 1, `NvidiaNIMProvider` uses `httpx` against NVIDIA's OpenAI-compatible chat completions endpoint:
+`NvidiaNIMProvider` uses a thin OpenAI-compatible `httpx` client:
+- Minimal dependencies compatible with Python 3.12+ / 3.14 on Windows.
+- Classifies authentication (`401/403`), rate-limit (`429`), model/request (`400/404/422`), invalid JSON, timeout, and network errors.
+- Retries transient errors (`429`, `502`, `503`, `504`, timeouts, network errors) up to `LLM_MAX_RETRIES`.
+- Never logs or exposes `NVIDIA_API_KEY`.
 
-- Minimal dependencies and clean compatibility with Python 3.12+ / 3.14 on Windows.
-- Explicit classification of authentication (`401/403`), rate-limit (`429`), model/request (`400/404/422`), timeout, and network errors.
-- Bounded retries for transient failures (`429`, timeouts, network errors).
-- Strict secret redaction so API keys never appear in logs or exceptions.
+Models are discovered dynamically at https://build.nvidia.com/models?filters=nimType%3Anim_type_preview. Do not assume all listed models are free or support structured outputs.
 
-## Configuration & Free Endpoint Limitations
+## Planning Engine Integration
 
-Models are discovered dynamically from https://build.nvidia.com/models?filters=nimType%3Anim_type_preview.
-
-- Do not assume all listed models are free, stable, or support tool calling / structured output.
-- No universal endpoint or model ID is hardcoded; set `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, and `NVIDIA_MODEL` in `.env`.
-- The app starts and all unit tests pass without an NVIDIA API key.
-
-## Adding a Future Provider
-
-1. Create `app/llm/providers/<provider>.py` implementing the `LLMProvider` protocol.
-2. Add provider-specific settings in `app/config/settings.py`.
-3. Register the provider instance with `ProviderRegistry`.
-4. Register any known `ModelProfile` entries in `ModelRegistry`.
+`PlanningLLM` calls `provider.generate_structured(request, schema)` and validates the returned payload with Pydantic (`PlannerOutput`). If a provider returns invalid JSON or an incomplete schema, `PlanningLLM` performs bounded retries (`max_schema_retries`) before raising `ValidationError`.

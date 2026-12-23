@@ -1,29 +1,33 @@
 # Components
 
-## Implemented in Phase 1
+## Implemented in Phase 1 (Closed)
 
 - `app/config/settings.py`: `AppSettings`, `LLMSettings`, `NvidiaSettings`, `Settings`, `get_settings`.
 - `app/core/exceptions.py`: Exception hierarchy for configuration, validation, persistence, and LLM provider errors.
-- `app/core/logging.py`: Structured JSON logger with automatic secret redaction.
-- `app/schemas/task.py`: `Task`, `TaskStatus`, `TaskPriority`.
-- `app/schemas/agent.py`: `AgentSpec`, `AgentModelConfig`, `ExecutionLimits`, `RetryPolicy`.
-- `app/schemas/dag.py`: `DAG`, `DAGEdge`, `DAGValidationResult` with duplicate, missing-reference, self-dependency, and cycle detection.
-- `app/schemas/model.py`: `ModelProfile`, `AccessClassification`, `CapabilityLevel`.
-- `app/schemas/execution.py`: `ExecutionState`, `ExecutionStatus`, `ArtifactReference`.
-- `app/llm/base.py`: `LLMProvider` protocol, `LLMRequest`, `LLMResponse`, `LLMMessage`, `TokenUsage`.
-- `app/llm/registry.py`: `ProviderRegistry` and `ModelRegistry`.
-- `app/llm/providers/nvidia.py`: `NvidiaNIMProvider` (thin OpenAI-compatible `httpx` adapter).
-- `app/storage/interfaces.py`: Repository protocols for projects, tasks, DAGs, agent specs, execution states, and artifacts.
-- `app/storage/sqlite.py`: `SQLiteStorage` implementation.
-- `scripts/init_db.py`: Database initialization script.
-- `scripts/smoke_test_nvidia.py`: Optional live NVIDIA NIM smoke test.
+- `app/core/logging.py`: Structured JSON logger with secret redaction (including `event` and `message`).
+- `app/schemas/`: `task.py`, `agent.py`, `dag.py`, `model.py`, `execution.py`.
+- `app/llm/`: `base.py`, `exceptions.py`, `registry.py`, `providers/nvidia.py` (thin `httpx` adapter with error classification and transient retries).
+- `app/storage/`: `interfaces.py`, `sqlite.py`.
+- `scripts/init_db.py`, `scripts/smoke_test_nvidia.py`.
+
+## Implemented in Phase 2 (Planning Engine)
+
+- `app/schemas/planning.py`: `ProjectRequest`, `RepositoryContext`, `RequirementItem`, `RequirementAnalysis`, `TaskContract`, `PlanningQualityIssue`, `PlanningQualityResult`, `PlanningResult`.
+- `app/planning/prompts.py`: System and user prompt templates.
+- `app/planning/repository_analyzer.py`: Read-only `RepositoryContextAnalyzer`.
+- `app/planning/requirement_analyzer.py`: `RequirementAnalyzer`.
+- `app/planning/planner_llm.py`: `PlanningLLM`, `PlannedTaskDraft`, `PlannerOutput`.
+- `app/planning/task_decomposer.py`: `TaskDecomposer`.
+- `app/planning/dag_generator.py`: `DAGGenerator` (reusing `DAG` and `DAG.validate_structure()`).
+- `app/planning/quality_validator.py`: `PlanningQualityValidator`.
+- `app/planning/engine.py`: `PlanningEngine` public facade.
 
 ## Deferred to Future Phases
 
-- Planner LLM and automatic task decomposition.
-- Dynamic Agent Factory runtime and execution tools.
+- Dynamic Agent Factory and runtime agent execution.
 - Model Router.
 - Autonomous DAG scheduler / LangGraph orchestration.
-- Replanning and multi-agent parallel execution.
+- Execution tools (filesystem, shell, git, sandbox).
+- Replanning and validation loops.
 - FastAPI endpoints and React UI/dashboard.
-- NTI website benchmark task.
+- NTI website benchmark project.

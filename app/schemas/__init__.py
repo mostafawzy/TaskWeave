@@ -4,6 +4,16 @@ from app.schemas.agent import AgentModelConfig, AgentSpec, ExecutionLimits, Retr
 from app.schemas.dag import DAG, DAGEdge, DAGValidationResult
 from app.schemas.execution import ArtifactReference, ExecutionState, ExecutionStatus
 from app.schemas.model import AccessClassification, CapabilityLevel, ModelProfile
+from app.schemas.planning import (
+    PlanningQualityIssue,
+    PlanningQualityResult,
+    PlanningResult,
+    ProjectRequest,
+    RepositoryContext,
+    RequirementAnalysis,
+    RequirementItem,
+    TaskContract,
+)
 from app.schemas.task import Task, TaskPriority, TaskStatus
 
 __all__ = [
@@ -19,8 +29,16 @@ __all__ = [
     "ExecutionState",
     "ExecutionStatus",
     "ModelProfile",
+    "PlanningQualityIssue",
+    "PlanningQualityResult",
+    "PlanningResult",
+    "ProjectRequest",
+    "RepositoryContext",
+    "RequirementAnalysis",
+    "RequirementItem",
     "RetryPolicy",
     "Task",
+    "TaskContract",
     "TaskPriority",
     "TaskStatus",
 ]
