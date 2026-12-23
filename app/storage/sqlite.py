@@ -208,6 +208,33 @@ class SQLiteStorage:
             payload_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS workspaces (
+            workspace_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            execution_id TEXT,
+            task_id TEXT,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS execution_operations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id TEXT NOT NULL,
+            execution_id TEXT,
+            task_id TEXT,
+            agent_id TEXT,
+            payload_json TEXT NOT NULL,
+            completed_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS execution_audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_id TEXT NOT NULL,
+            execution_id TEXT,
+            payload_json TEXT NOT NULL,
+            timestamp TEXT NOT NULL
+        );
         """
         with self.session() as conn:
             conn.executescript(schema_sql)
@@ -647,6 +674,100 @@ class SQLiteStorage:
         with self.session() as conn:
             rows = conn.execute(
                 "SELECT payload_json FROM execution_checkpoints WHERE execution_id = ? ORDER BY id ASC",
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    # --- Phase 6 Execution Runtime Persistence ---
+    def save_workspace(self, record: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO workspaces
+                (workspace_id, project_id, execution_id, task_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record.workspace_id,
+                    record.project_id,
+                    record.execution_id,
+                    record.task_id,
+                    record.model_dump_json(),
+                    record.created_at.isoformat(),
+                ),
+            )
+
+    def get_workspace(self, workspace_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM workspaces WHERE workspace_id = ?",
+                (workspace_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def save_execution_operation(self, request: Any, result: Any) -> None:
+        payload = {
+            "request_id": request.request_id,
+            "workspace_id": request.workspace_id,
+            "domain": request.domain.value,
+            "operation": request.operation,
+            "status": result.status.value,
+            "exit_code": result.exit_code,
+            "duration_ms": result.duration_ms,
+            "artifacts": [a.model_dump() for a in result.artifacts],
+            "error_category": result.error_category,
+            "error_message": result.error_message,
+        }
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO execution_operations
+                (request_id, execution_id, task_id, agent_id, payload_json, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    request.request_id,
+                    request.execution_id,
+                    request.task_id,
+                    request.agent_id,
+                    json.dumps(payload, default=str),
+                    result.completed_at.isoformat(),
+                ),
+            )
+
+    def list_execution_operations(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json FROM execution_operations
+                WHERE execution_id = ? ORDER BY id ASC
+                """,
+                (execution_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def save_execution_audit_event(self, event: Any) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT INTO execution_audit_events (request_id, execution_id, payload_json, timestamp)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    event.request_id,
+                    event.execution_id,
+                    event.model_dump_json(),
+                    event.timestamp.isoformat(),
+                ),
+            )
+
+    def list_execution_audit_events(self, execution_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json FROM execution_audit_events
+                WHERE execution_id = ? ORDER BY id ASC
+                """,
                 (execution_id,),
             ).fetchall()
         return [json.loads(row["payload_json"]) for row in rows]

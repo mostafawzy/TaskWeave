@@ -47,6 +47,16 @@ UNSUPPORTED_PHASE3_CAPABILITIES: frozenset[str] = frozenset(
 )
 
 
+# Capabilities implemented in Phase 6 UnifiedExecutionRuntime (opt-in only).
+PHASE6_EXECUTION_CAPABILITIES: frozenset[str] = frozenset(
+    {
+        AgentCapability.FILESYSTEM_WRITE.value,
+        AgentCapability.SHELL_EXECUTION.value,
+        AgentCapability.GIT_OPERATIONS.value,
+    }
+)
+
+
 class PermissionDecision(BaseModel):
     """Traceable permission evaluation result."""
 
@@ -70,21 +80,29 @@ class PermissionsManager:
         *,
         approval_required_capabilities: set[str] | None = None,
         require_human_approval: bool = False,
+        enable_execution_runtime: bool = False,
     ) -> None:
         self._agent_id = agent_id
         self._granted: set[str] = set()
         self._approval_required: set[str] = set(approval_required_capabilities or ())
         self._require_human_approval = require_human_approval
+        self._enable_execution_runtime = enable_execution_runtime
         self._decisions: list[PermissionDecision] = []
+
+        allowed_pool = (
+            PHASE3_SUPPORTED_CAPABILITIES | PHASE6_EXECUTION_CAPABILITIES
+            if enable_execution_runtime
+            else PHASE3_SUPPORTED_CAPABILITIES
+        )
 
         for cap in granted_capabilities or []:
             normalized = cap.strip().lower()
-            if normalized in UNSUPPORTED_PHASE3_CAPABILITIES:
-                raise ValidationError(
-                    f"Capability '{cap}' is not supported or executable in Phase 3 "
-                    f"and cannot be granted to agent '{agent_id}'."
-                )
-            if normalized not in PHASE3_SUPPORTED_CAPABILITIES:
+            if normalized not in allowed_pool:
+                if normalized in UNSUPPORTED_PHASE3_CAPABILITIES:
+                    raise ValidationError(
+                        f"Capability '{cap}' is not supported or executable in Phase 3 "
+                        f"and cannot be granted to agent '{agent_id}'."
+                    )
                 raise ValidationError(
                     f"Unknown or unsupported capability '{cap}' for agent '{agent_id}'."
                 )
@@ -101,13 +119,18 @@ class PermissionsManager:
     def check(self, capability: str | AgentCapability) -> PermissionDecision:
         cap = capability.value if isinstance(capability, AgentCapability) else capability.strip().lower()
 
-        if cap in UNSUPPORTED_PHASE3_CAPABILITIES:
+        supported_now = (
+            PHASE3_SUPPORTED_CAPABILITIES | PHASE6_EXECUTION_CAPABILITIES
+            if self._enable_execution_runtime
+            else PHASE3_SUPPORTED_CAPABILITIES
+        )
+        if cap not in supported_now:
             decision = PermissionDecision(
                 agent_id=self._agent_id,
                 capability=cap,
                 allowed=False,
                 status="unsupported",
-                reason=f"Capability '{cap}' is not implemented in Phase 3.",
+                reason=f"Capability '{cap}' is not implemented in the current runtime mode.",
             )
         elif cap not in self._granted:
             decision = PermissionDecision(

@@ -72,6 +72,7 @@ class AgentFactory:
         default_provider: str | None = None,
         default_model: str | None = None,
         model_router: Any | None = None,
+        execution_runtime: Any | None = None,
         persistence: Any | None = None,
     ) -> None:
         self._providers = provider_registry
@@ -80,6 +81,7 @@ class AgentFactory:
         self._default_provider = default_provider
         self._default_model = default_model
         self._router = model_router
+        self._execution_runtime = execution_runtime
         self._persistence = persistence
 
     @property
@@ -95,6 +97,7 @@ class AgentFactory:
         constraints: list[str] | None = None,
         require_model_profile: bool = True,
         routing_policy: Any | None = None,
+        workspace_id: str | None = None,
     ) -> AgentRuntime:
         """Instantiate and register a runtime agent without executing its task."""
         if self._agents.get(spec.id) is not None:
@@ -148,6 +151,7 @@ class AgentFactory:
             agent_id=spec.id,
             granted_capabilities=spec.tool_permissions,
             require_human_approval=spec.requires_human_approval,
+            enable_execution_runtime=self._execution_runtime is not None,
         )
         context_manager = ContextManager(max_context_chars=spec.execution_limits.max_context_chars)
         context = context_manager.assemble(
@@ -164,6 +168,8 @@ class AgentFactory:
             permissions=permissions,
             lifecycle=lifecycle,
             resolved_model=model_id,
+            execution_runtime=self._execution_runtime,
+            workspace_id=workspace_id,
         )
         self._agents.register(runtime)
 

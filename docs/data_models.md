@@ -21,3 +21,9 @@ All domain contracts use Pydantic v2 with `extra="forbid"` to prevent silent sch
 - **TaskExecutionStatus & TaskExecutionRecord (`state_machine.py`)**: Dedicated task execution lifecycle (`PENDING`, `READY`, `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `BLOCKED`, `SKIPPED`, `CANCELLED`, `RETRYING`) kept distinct from `AgentLifecycleState` and `TaskStatus`.
 - **OrchestrationPolicy (`policies.py`)**: `max_concurrent_tasks`, `failure_policy`, `retry_policy`, `cancellation_policy`, `allow_fallback_switch`.
 - **ExecutionEvent / ExecutionCheckpoint / ExecutionSnapshot / CancellationResult / ExecutionResult (`schemas.py`)**: Correlation-tagged events, SHA-256 checksummed checkpoints, and final execution summaries.
+
+## Phase 6 Execution Runtime Schemas (`app/execution/schemas.py`)
+- **WorkspaceRecord**: Tracks `workspace_id`, `project_id`, `execution_id`, `task_id`, `path`, `isolation_mode` (`shared` | `isolated_dir` | `git_worktree`), `base_repo_path`, `branch_name`, `is_temporary`, `active`.
+- **ExecutionRequest**: Structured request targeting `filesystem`, `python`, `shell`, or `git`.
+- **ExecutionOperationResult**: Distinct from Phase 5 `ExecutionResult`; captures `status`, `exit_code`, `stdout`, `stderr`, `output`, `artifacts`, `duration_ms`, `truncated`, and error details.
+- **ExecutionAuditEvent**: Correlation-tagged audit log entry persisted without secrets.

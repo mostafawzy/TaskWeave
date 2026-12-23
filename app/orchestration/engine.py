@@ -76,12 +76,14 @@ class OrchestrationEngine:
         persistence: Any | None = None,
         policy: OrchestrationPolicy | None = None,
         prompt_builder: TaskPromptBuilder | None = None,
+        workspace_manager: Any | None = None,
     ) -> None:
         self._factory = agent_factory
         self._spec_builder = spec_builder or AgentSpecBuilder()
         self._persistence = persistence
         self._policy = policy or OrchestrationPolicy()
         self._prompt_builder = prompt_builder or _default_prompt_builder
+        self._workspace_manager = workspace_manager
         self._checkpoints = CheckpointManager(persistence) if persistence is not None else None
         self._executions: dict[str, _ActiveExecution] = {}
 
@@ -185,7 +187,18 @@ class OrchestrationEngine:
         agent_id = f"agent-{ctx.execution_id}-{task_id}-a{attempt}"
         record.agent_id = agent_id
 
+        ws_id: str | None = None
         try:
+            if self._workspace_manager is not None:
+                ws_rec = self._workspace_manager.create_workspace(
+                    project_id=ctx.project_id,
+                    execution_id=ctx.execution_id,
+                    task_id=task_id,
+                    is_temporary=True,
+                )
+                ws_id = ws_rec.workspace_id
+                record.metadata["workspace_id"] = ws_id
+
             spec = self._spec_builder.build_from_contract(
                 contract,
                 project_id=ctx.project_id,
@@ -199,7 +212,13 @@ class OrchestrationEngine:
                 attempt_number=attempt,
                 message=f"Creating dynamic agent '{agent_id}' for task '{task_id}'",
             )
-            runtime = self._factory.create(spec)
+            if ws_id is not None:
+                try:
+                    runtime = self._factory.create(spec, workspace_id=ws_id)
+                except TypeError:
+                    runtime = self._factory.create(spec)
+            else:
+                runtime = self._factory.create(spec)
             self._set_task_state(ctx, task_id, TaskExecutionStatus.RUNNING)
             self._emit_event(
                 ctx,
@@ -222,6 +241,9 @@ class OrchestrationEngine:
             raise
         except Exception as exc:
             return task_id, None, exc
+        finally:
+            if ws_id is not None and self._workspace_manager is not None:
+                self._workspace_manager.cleanup_workspace(ws_id)
 
     def _build_execution_result(
         self,

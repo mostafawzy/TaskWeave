@@ -34,6 +34,8 @@ class AgentRuntime:
         lifecycle: LifecycleManager | None = None,
         *,
         resolved_model: str | None = None,
+        execution_runtime: Any | None = None,
+        workspace_id: str | None = None,
     ) -> None:
         self._spec = spec
         self._provider = provider
@@ -41,8 +43,25 @@ class AgentRuntime:
         self._permissions = permissions
         self._lifecycle = lifecycle or LifecycleManager(spec.id)
         self._resolved_model = resolved_model or spec.model_config_spec.model_id
+        self._execution_runtime = execution_runtime
+        self._workspace_id = workspace_id
         self._llm_requests_used = 0
         self._last_result: AgentResult | None = None
+
+    async def execute_operation(self, request: Any) -> Any:
+        """Execute a controlled workspace operation via UnifiedExecutionRuntime."""
+        if self._lifecycle.state == AgentLifecycleState.TERMINATED:
+            raise ValidationError(
+                f"Terminated agent '{self.agent_id}' cannot execute operations."
+            )
+        if self._execution_runtime is None:
+            raise ValidationError(
+                f"Agent '{self.agent_id}' has no UnifiedExecutionRuntime attached."
+            )
+        return await self._execution_runtime.execute(
+            request,
+            permissions=self._permissions,
+        )
 
     @property
     def agent_id(self) -> str:
