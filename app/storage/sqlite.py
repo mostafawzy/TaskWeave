@@ -39,7 +39,7 @@ class SQLiteStorage:
         self._db_path = _sqlite_path_from_url(database_url)
         self._shared_conn: sqlite3.Connection | None = None
         if self._db_path == ":memory:":
-            self._shared_conn = sqlite3.connect(":memory:")
+            self._shared_conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._shared_conn.row_factory = sqlite3.Row
         else:
             parent = Path(self._db_path).parent
@@ -283,6 +283,31 @@ class SQLiteStorage:
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_prov_art ON artifact_provenance(artifact_id);
+
+        CREATE TABLE IF NOT EXISTS planning_results (
+            plan_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_plan_proj ON planning_results(project_id);
+
+        CREATE TABLE IF NOT EXISTS execution_idempotency (
+            idempotency_key TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            execution_id TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS approvals (
+            approval_id TEXT PRIMARY KEY,
+            execution_id TEXT NOT NULL,
+            task_id TEXT,
+            status TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_appr_exec ON approvals(execution_id);
         """
         with self.session() as conn:
             conn.executescript(schema_sql)
@@ -947,3 +972,144 @@ class SQLiteStorage:
                 (artifact_id,),
             ).fetchall()
         return [json.loads(row["payload_json"]) for row in rows]
+
+    # --- Phase 8A API Helpers (Plans, Idempotency, Approvals, Queries) ---
+    def delete_project(self, project_id: str) -> bool:
+        with self.session() as conn:
+            cur = conn.execute("DELETE FROM projects WHERE project_id = ?", (project_id,))
+        return cur.rowcount > 0
+
+    def save_plan(self, plan_id: str, project_id: str, payload: dict[str, Any], created_at: str) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO planning_results (plan_id, project_id, payload_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (plan_id, project_id, json.dumps(payload, default=str), created_at),
+            )
+
+    def get_plan(self, plan_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM planning_results WHERE plan_id = ?",
+                (plan_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def list_plans(self, project_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM planning_results WHERE project_id = ? ORDER BY created_at DESC",
+                (project_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def list_executions(self, project_id: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            if project_id is None:
+                rows = conn.execute(
+                    "SELECT payload_json FROM executions ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload_json FROM executions WHERE project_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                    (project_id, limit, offset),
+                ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def get_idempotency_execution(self, key: str) -> str | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT execution_id FROM execution_idempotency WHERE idempotency_key = ?",
+                (key,),
+            ).fetchone()
+        return str(row["execution_id"]) if row is not None else None
+
+    def save_idempotency_execution(self, key: str, project_id: str, execution_id: str, created_at: str) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO execution_idempotency
+                (idempotency_key, project_id, execution_id, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (key, project_id, execution_id, created_at),
+            )
+
+    def find_task_execution(self, task_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM task_executions WHERE task_id = ? ORDER BY rowid DESC LIMIT 1",
+                (task_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def list_validations_by_task(self, task_id: str) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            rows = conn.execute(
+                "SELECT payload_json FROM validation_results WHERE task_id = ? ORDER BY completed_at DESC",
+                (task_id,),
+            ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def get_validation_result(self, validation_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM validation_results WHERE validation_id = ?",
+                (validation_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def get_dag_revision(self, revision_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM dag_revisions WHERE revision_id = ?",
+                (revision_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def save_approval(self, approval: dict[str, Any]) -> None:
+        with self.session() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO approvals
+                (approval_id, execution_id, task_id, status, payload_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    approval["approval_id"],
+                    approval["execution_id"],
+                    approval.get("task_id"),
+                    approval["status"],
+                    json.dumps(approval, default=str),
+                    approval["created_at"],
+                ),
+            )
+
+    def get_approval(self, approval_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM approvals WHERE approval_id = ?",
+                (approval_id,),
+            ).fetchone()
+        return json.loads(row["payload_json"]) if row is not None else None
+
+    def list_approvals(self, status: str | None = None) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            if status is None:
+                rows = conn.execute(
+                    "SELECT payload_json FROM approvals ORDER BY created_at DESC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload_json FROM approvals WHERE status = ? ORDER BY created_at DESC",
+                    (status,),
+                ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def ping(self) -> bool:
+        with self.session() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return True

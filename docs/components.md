@@ -16,5 +16,10 @@
 - `app/validation/replanner.py`: `Replanner`, `compute_affected_subgraph`.
 - `app/storage/interfaces.py` & `app/storage/sqlite.py`: `ValidationRepository` protocol and 5 indexed tables.
 
+## Phase 8A — FastAPI Backend & Application API
+- `app/services/application.py`: `ExecutionManager`, `ProjectService`, `PlanningApplicationService`, `ExecutionApplicationService`, `QueryService`.
+- `app/api/`: `main.py`, `dependencies.py`, `middleware.py`, `exception_handlers.py`, `schemas/`, `routers/health.py`, `routers/v1.py`.
+- `app/storage/sqlite.py`: Additive tables `planning_results`, `execution_idempotency`, `approvals`.
+
 ## Deferred
-- FastAPI & React dashboard (Phase 8), OS/container sandboxing, NTI website benchmark.
+- React dashboard (Phase 8B), SSE/WebSocket streaming (Phase 8C), OS/container sandboxing, NTI website benchmark.
