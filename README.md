@@ -41,7 +41,7 @@ Model metadata is treated conservatively: unverified capabilities, availability,
 
 A lightweight asynchronous orchestration engine schedules tasks according to their dependencies and configured concurrency limits. It tracks task state transitions, execution events, retries, cancellation, checkpoints, and resumable execution.
 
-The scheduler is a custom \`asyncio\` implementation; LangGraph is not a runtime dependency.
+The scheduler is a custom `asyncio` implementation; LangGraph is not a runtime dependency.
 
 ### 5. Unified execution runtime
 
@@ -66,7 +66,7 @@ When a failure or changed requirement makes part of a plan invalid, the replanni
 
 ### 8. FastAPI application API
 
-The Phase 8A backend exposes the platform through versioned \`/api/v1\` routes for:
+The Phase 8A backend exposes the platform through versioned `/api/v1` routes for:
 
 - Health and readiness
 - Project and planning management
@@ -81,7 +81,7 @@ The API uses application services to coordinate the existing core, explicit depe
 
 ## Architecture
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
     U[Development Objective] --> P[Repository & Requirement Analysis]
     P --> PL[Planner LLM]
@@ -116,7 +116,7 @@ flowchart TD
     API[FastAPI Application API] --> P
     API --> S
     API --> DB
-\`\`\`
+```
 
 The API is an application boundary, not a second orchestration engine. The React dashboard and real-time event transport are planned follow-on layers.
 
@@ -166,46 +166,46 @@ The project currently targets Windows and PowerShell for its primary development
 
 ### Clone and install
 
-\`\`\`powershell
+```powershell
 git clone https://github.com/mostafawzy/TaskWeave.git
 cd TaskWeave
 
 python -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 
 python -m pip install --upgrade pip
 pip install -e ".[dev,api]"
-\`\`\`
+```
 
 ### Configure environment
 
 Create a local environment file:
 
-\`\`\`powershell
+```powershell
 Copy-Item .env.example .env
-\`\`\`
+```
 
 The application can start without NVIDIA credentials, but live model inference requires a valid provider configuration. Set the exact endpoint and model identifier supplied by the provider:
 
-\`\`\`dotenv
+```dotenv
 NVIDIA_API_KEY=your_api_key
 NVIDIA_BASE_URL=your_provider_endpoint
 NVIDIA_MODEL=your_model_identifier
-\`\`\`
+```
 
-Do not commit \`.env\` or expose provider credentials in logs, issues, or source control. NVIDIA model availability, access conditions, and capabilities can vary by endpoint and must be verified before use.
+Do not commit `.env` or expose provider credentials in logs, issues, or source control. NVIDIA model availability, access conditions, and capabilities can vary by endpoint and must be verified before use.
 
 ### Initialize local storage
 
-\`\`\`powershell
+```powershell
 python scripts/init_db.py
-\`\`\`
+```
 
 ### Run the test suite
 
-\`\`\`powershell
+```powershell
 pytest
-\`\`\`
+```
 
 The automated test suite is designed to run without live NVIDIA requests. Optional live-provider checks are separately gated.
 
@@ -213,16 +213,16 @@ The automated test suite is designed to run without live NVIDIA requests. Option
 
 Install the API extra as shown above, then start the application factory:
 
-\`\`\`powershell
+```powershell
 uvicorn app.api.main:create_app --factory --host 127.0.0.1 --port 8000
-\`\`\`
+```
 
-- Health endpoint: \`http://127.0.0.1:8000/api/v1/health\`
-- Readiness endpoint: \`http://127.0.0.1:8000/api/v1/health/ready\`
-- OpenAPI UI: \`http://127.0.0.1:8000/docs\`
-- OpenAPI schema: \`http://127.0.0.1:8000/openapi.json\`
+- Health endpoint: `http://127.0.0.1:8000/api/v1/health`
+- Readiness endpoint: `http://127.0.0.1:8000/api/v1/health/ready`
+- OpenAPI UI: `http://127.0.0.1:8000/docs`
+- OpenAPI schema: `http://127.0.0.1:8000/openapi.json`
 
-The API factory accepts injected planning and execution components. A fully operational planning-and-execution deployment must compose and inject the configured \`PlanningEngine\` and \`ExecutionManager\`; starting the default factory alone does not configure live planning or DAG execution.
+The API factory accepts injected planning and execution components. A fully operational planning-and-execution deployment must compose and inject the configured `PlanningEngine` and `ExecutionManager`; starting the default factory alone does not configure live planning or DAG execution.
 
 ## Design principles
 
