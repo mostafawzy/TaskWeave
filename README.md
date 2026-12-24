@@ -1,4 +1,4 @@
-# Orqestra
+# TaskWeave
 ### Dynamic DAG-Based Autonomous Coding Agent
 
 Orqestra is a modular autonomous software-engineering platform that transforms high-level development objectives into structured, dependency-aware execution plans, dynamically configures agents and models for individual tasks, coordinates their execution, and validates the resulting artifacts.
